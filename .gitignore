@@ -1,0 +1,10 @@
+.git
+.env
+agent-service/.env
+agent-service/.idea
+agent-service/.venv
+frontend/node_modules
+frontend/dist
+frontend/.env
+
+

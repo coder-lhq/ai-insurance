@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>LangGraph Interrupt Demo</title>
+</head>
+<body>
+  <div id="log"></div>
+  <script>
+    const threadId = "demo-thread-001";
+    const logEl = document.getElementById("log");
+
+    function log(text) {
+      logEl.innerText += text + "\n";
+    }
+
+    // 开启流
+    const es = new EventSource(`http://127.0.0.1:8000/run?thread_id=${threadId}&user_input=订单A`);
+
+    es.addEventListener("interrupt", async (e) => {
+      const payload = JSON.parse(e.data);
+      log("收到中断：" + JSON.stringify(payload));
+      console.log(payload.interrupts[0])
+      // 弹出确认，模拟人工输入
+      const ok = confirm(payload.interrupts[0].value.message);
+      const resume = { approved: ok, test: "测试数据"};
+
+      // 提交 resume 继续跑图
+      const resp = await fetch("http://127.0.0.1:8000/resume", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ thread_id: threadId, resume })
+      });
+      const result = await resp.json();
+      log("恢复后结果：" + JSON.stringify(result));
+    });
+
+    es.addEventListener("values", (e) => {
+      log("values: " + e.data);
+    });
+    es.addEventListener("end", (e) => {
+      log("流结束：" + e.data);
+      es.close();
+    });
+    es.addEventListener("error", (e) => {
+      log("SSE 错误");
+      es.close();
+    });
+  </script>
+</body>
+</html>
