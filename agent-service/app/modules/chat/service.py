@@ -10,6 +10,8 @@ from app.modules.chat_thread.exceptions import ChatThreadNotFound
 from .schema import ChatRequest
 from aiostream import stream as astream
 
+from ...agents.schemas import AdditionalInfo
+
 
 class ChatService:
 
@@ -40,6 +42,44 @@ class ChatService:
             transformers=[CustomTransformer],
         )
 
+        # 2.2.1.记录AIMessage的ID和引用信息
+        final_message_id: str | None = None
+        additional_info: AdditionalInfo = {}
+
+        try:
+            async for event in stream:
+                print(f"event: {event}")
+                method = event["method"]
+                if method == "messages":
+                    data = event["params"]["data"][0]
+                    if isinstance(data, AIMessage):
+                        yield ServerSentEvent(data=data.text, event="message")
+                    elif data.get("delta") and data["delta"].get("text"):
+                        yield ServerSentEvent(data=data["delta"]["text"], event="message")
+                    elif data.get('event') == 'message-start' and data.get('id'):
+                        # 第一个消息片段会传递Message的id
+                        final_message_id = data.get('id')
+                # 处理 CustomTransformer 抛出来的 custom 事件
+                elif method == "custom":
+                    custom_data = event["params"]["data"]
+                    if custom_data.get("type") == "additional_info":
+                        additional_info = custom_data.get("data", {})
+                        yield ServerSentEvent(data=custom_data["data"], event="additional_info")
+
+            print("final_message_id======", final_message_id, additional_info, additional_info)
+            if final_message_id and additional_info:
+                # 将additional_info更新到state中
+                await self.agent.aupdate_state(
+                    config,
+                    {"additional_info": {final_message_id: additional_info}}
+                )
+        except Exception as e:
+            print(f"stream error: {e}")
+            yield ServerSentEvent(data=f"ERROR: {str(e)}", event="error")
+            raise
+        finally:
+            yield ServerSentEvent(data="END", event="done")
+
         # # 5.返回结果
         # async for event in stream:
         #     print(f"event{event}")
@@ -54,22 +94,4 @@ class ChatService:
         #
         # yield ServerSentEvent(data="END", event="done")
         # 2.3.只读取消息中的文本增量
-        async def stream_messages():
-            async for message in stream.messages:
-                async for text in message.text:
-                    yield ServerSentEvent(data=text, event="message")
 
-        # 2.4.判断是否有custom事件
-        async def stream_custom():
-            async for event in stream.extensions['custom']:
-                if event.get('type') == 'additional_info':
-                    yield ServerSentEvent(data=event.get('data'), event="additional_info")
-
-        # 2.5.合并Message处理和custom事件处理
-        merged = astream.merge(stream_messages(), stream_custom())
-        async with merged.stream() as streamer:
-            async for event in streamer:
-                yield event
-
-        # 2.6.返回结束标识
-        yield ServerSentEvent(data="[DONE]", event="done")

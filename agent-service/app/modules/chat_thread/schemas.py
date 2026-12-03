@@ -22,7 +22,7 @@ class ChatThreadResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-from typing import Literal
+from typing import Literal, Any
 
 
 class ChatMessageResponse(BaseModel):
@@ -30,6 +30,7 @@ class ChatMessageResponse(BaseModel):
 
     role: Literal["user", "assistant"]
     content: str
+    additional_info: dict[str, Any] | None
 
 
 class ChatHistoryResponse(BaseModel):

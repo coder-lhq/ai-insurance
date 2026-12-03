@@ -1,6 +1,7 @@
 import type { AdditionalInfo, AdditionalPolicy, AdditionalProduct, ClauseSource } from './types';
 
 export function normalizeAdditionalInfo(raw: unknown): AdditionalInfo[] {
+  console.log("raw====",raw)
   if (!raw) return [];
   if (Array.isArray(raw)) {
     if (looksLikePolicies(raw)) return policyInfo(raw);
